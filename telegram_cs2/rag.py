@@ -1,4 +1,4 @@
-"""Чтение только доверенных фрагментов knowledge_base.txt.
+"""Чтение справочных фрагментов из базы знаний CS2.
 
 Если ChromaDB / embeddings недоступны, используется простой локальный поиск
 по тому же файлу. Поиск ничего не пишет в существующую базу данных.
@@ -11,11 +11,11 @@ import os
 import re
 import threading
 
-from security_prompt import clean_rag_text
+from security_prompt import KB_FILENAME, clean_rag_text
 
 ROOT = Path(__file__).resolve().parent
-KB_FILE = ROOT / "knowledge_base.txt"
-DB_DIR = ROOT / "chroma_db"
+KB_FILE = ROOT / KB_FILENAME
+DB_DIR = ROOT / "chroma_db_cs2"
 _DB_LOCK = threading.Lock()
 _DB = None
 _DB_FAILED = False
@@ -24,7 +24,7 @@ _DB_FAILED = False
 def _get_chroma():
     global _DB, _DB_FAILED
     with _DB_LOCK:
-        if _DB_FAILED or not DB_DIR.exists() or os.getenv("RAG_BACKEND", "chroma") != "chroma":
+        if _DB_FAILED or not DB_DIR.exists():
             return None
         if _DB is not None:
             return _DB
@@ -75,15 +75,23 @@ def _local_chunks() -> tuple[str, ...]:
     return tuple(chunks)
 
 
+_SEARCH_WORD = re.compile(r"[a-zа-яё0-9]+(?:-[a-zа-яё0-9]+)*", re.I)
+_SHORT_GAME_TERMS = {"ak", "ak-47", "awp", "ct", "dm", "he", "m4", "эко", "авп", "кд"}
+
+
 def _local_search(query: str, k: int) -> list[str]:
-    words = {w for w in re.findall(r"[a-zа-яё]{4,}", query.lower()) if len(w) >= 4}
-    if not words:
+    words = set(_SEARCH_WORD.findall(query.casefold()))
+    short_terms = words & _SHORT_GAME_TERMS
+    words = {word for word in words if len(word) >= 4} - short_terms
+    if not words and not short_terms:
         return []
     # Очень простой fallback, не заменяет полноценный семантический поиск.
     scores = []
     for chunk in _local_chunks():
-        lower = chunk.lower()
+        lower = chunk.casefold()
         score = sum(1 for word in words if word in lower)
+        if short_terms:
+            score += len(short_terms.intersection(_SEARCH_WORD.findall(lower)))
         if score:
             scores.append((score, chunk))
     scores.sort(key=lambda item: item[0], reverse=True)
@@ -94,7 +102,7 @@ def retrieve_context(query: str, *, k: int = 3, backend: str | None = None) -> s
     k = max(1, min(k, 3))
     snippets = []
     # В локальной версии исключаем сетевые вызовы для эмбеддингов.
-    mode = backend or os.getenv("RAG_BACKEND", "chroma")
+    mode = backend or os.getenv("RAG_BACKEND", "local")
     db = _get_chroma() if mode == "chroma" else None
     if db is not None:
         try:

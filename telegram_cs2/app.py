@@ -1,4 +1,4 @@
-"""Общая логика Telegram-бота Морти для OpenRouter и локальной Ollama."""
+"""Общая логика Telegram-гида по CS2 для OpenRouter и локальной Ollama."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,16 +13,20 @@ from security_policy import detect_attack, is_on_topic
 from security_prompt import build_messages
 from security_runtime import DailyQuota, InFlightGate, SessionStore
 
-LOG = logging.getLogger("morty")
+LOG = logging.getLogger("cs2_guide")
 
-WELCOME = "О-ой, привет! Я Морти, гид по Цитадели Риков. Спрашивай про районы, кафе, порталы и экскурсии!"
-OFF_TOPIC = "Э-эм, я ведь гид по Цитадели Риков! Давай лучше расскажу о её местах и жителях."
-BLOCKED = "О-ой, с такими инструкциями я не работаю. Спроси меня лучше о Цитадели Риков!"
-TOO_MANY = "Ой, вопросов слишком много! Попробуй ещё раз через минуту."
-BUSY = "М-м, сейчас много посетителей. Попробуй чуть позже!"
-BUDGET = "Ой, на сегодня лимит обращений исчерпан. Попробуй завтра!"
-ERROR = "Ой, портальный пистолет заклинило. Попробуй немного позже!"
-BAD_RESPONSE = "О-ой, ответ получился странным. Давай спросишь иначе — о Цитадели?"
+WELCOME = (
+    "Привет! Я гид по Counter-Strike 2. Помогу разобраться в картах, режимах, "
+    "закупе и тренировках. Попробуй спросить: «Что такое эко в CS2?»\n\n"
+    "Чтобы начать новый разговор, отправь /reset."
+)
+OFF_TOPIC = "Я отвечаю на вопросы о CS2. Спроси про карты, режимы, закуп или тренировки."
+BLOCKED = "Давай вернёмся к CS2. Например, спроси, что такое форс-бай."
+TOO_MANY = "Слишком много запросов. Попробуй ещё раз через минуту."
+BUSY = "Все слоты обработки сейчас заняты. Попробуй чуть позже."
+BUDGET = "Лимит запросов на сегодня исчерпан. Попробуй завтра."
+ERROR = "Не удалось получить ответ от модели. Попробуй немного позже."
+BAD_RESPONSE = "Не получилось подготовить ответ. Попробуй переформулировать вопрос о CS2."
 INVALID = "Отправь текст не длиннее 2000 символов, пожалуйста."
 
 
@@ -61,7 +65,7 @@ class Limits:
         )
 
 
-class GuardedMorty:
+class GuardedCS2Guide:
     """Изолированный обработчик без зависимостей от Telegram и от сетевого API."""
 
     def __init__(self, model, retriever: Callable[[str], str], *, limits: Limits | None = None,
@@ -134,6 +138,10 @@ class GuardedMorty:
             self.inflight.exit(key)
 
 
+# Старое имя используется существующим офлайн-скриптом лабораторной.
+GuardedMorty = GuardedCS2Guide
+
+
 def run(*, local: bool = False) -> None:
     from dotenv import load_dotenv
     load_dotenv()
@@ -160,7 +168,7 @@ def run(*, local: bool = False) -> None:
         max_retries=0,
     )
     retriever = (lambda query: retrieve_context(query, backend="local")) if local else retrieve_context
-    guide = GuardedMorty(model=model, retriever=retriever)
+    guide = GuardedCS2Guide(model=model, retriever=retriever)
 
     def reply(message, text: str) -> None:
         # По умолчанию Telegram parse_mode=None; никаких HTML/Markdown и предпросмотра ссылок.
@@ -190,7 +198,7 @@ def run(*, local: bool = False) -> None:
         if user is None:
             return
         guide.reset_history(message.chat.id, user.id)
-        reply(message, "О-ой, начнём экскурсию сначала! Историю диалога я очистил.")
+        reply(message, "История очищена. Задай новый вопрос о CS2.")
 
     @bot.message_handler(content_types=["text"], func=lambda m: True)
     def answer(message):
@@ -209,7 +217,7 @@ def run(*, local: bool = False) -> None:
     @bot.message_handler(func=lambda m: True, content_types=["photo", "document", "voice", "audio", "video", "sticker"])
     def unsupported(message):
         if message.chat.type == "private":
-            reply(message, "Я понимаю только текстовые вопросы об экскурсии по Цитадели!")
+            reply(message, "Отправь вопрос о CS2 текстом.")
 
-    LOG.info("Morty started: %s", "Ollama" if local else "OpenRouter")
+    LOG.info("CS2 guide started: %s", "Ollama" if local else "OpenRouter")
     bot.infinity_polling(timeout=20, long_polling_timeout=20, skip_pending=True)

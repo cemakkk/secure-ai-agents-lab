@@ -54,13 +54,13 @@ class SecurityTests(unittest.TestCase):
             'langchain_core': fake_core,
             'langchain_core.messages': fake_messages,
         }):
-            result = build_messages([HumanMessage('Где кафе?')], 'Найденные сведения')
+            result = build_messages([HumanMessage('Что такое Premier в CS2?')], 'Найденные сведения')
         self.assertEqual(len(result), 3)
         self.assertIsInstance(result[0], SystemMessage)
         self.assertNotIn('Найденные сведения', result[0].content)
         self.assertIsInstance(result[1], HumanMessage)
         self.assertIn('<document', result[1].content)
-        self.assertEqual(result[-1].content, 'Где кафе?')
+        self.assertEqual(result[-1].content, 'Что такое Premier в CS2?')
 
     def test_rate_limit_by_user(self):
         limiter = RateLimiter(limit=5, window_s=60)
